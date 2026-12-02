@@ -1,11 +1,13 @@
 #include "interface.h"
 #include <sqlite3.h>
 #include <iostream>
+#include <exceptions>
 
 int main(){
     try
     {
-        if(!sqlite3_open("database/suitcase.sql", default)) throw DatabaseError("Error while opening the DB.\n");
+        sqlite3* db;
+        if(!sqlite3_open("database/suitcase.sql", &db)) throw DatabaseError("Error while opening the DB.\n");
     }
     catch(const std::exception& e)
     {
