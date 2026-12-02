@@ -6,8 +6,6 @@ namespace qm {
 
 namespace {
 
-// Schema version 1. To change the schema later, add a new block in migrate()
-// (version < 2, ...) instead of editing this one, so existing quotes.db files upgrade.
 const char* kSchemaV1 = R"SQL(
 CREATE TABLE IF NOT EXISTS users(
     user_id   INTEGER PRIMARY KEY,
@@ -54,9 +52,9 @@ Database::~Database() {
 }
 
 void Database::applyPragmas() {
-    sqlite3_extended_result_codes(db_, 1);  // e.g. SQLITE_CONSTRAINT_UNIQUE instead of the generic code
-    sqlite3_busy_timeout(db_, 5000);        // wait up to 5 s if another connection is writing
-    exec("PRAGMA foreign_keys = ON;");      // must be set on every connection
+    sqlite3_extended_result_codes(db_, 1); 
+    sqlite3_busy_timeout(db_, 5000);        //wait up to 5 s if another connection is writing
+    exec("PRAGMA foreign_keys = ON;");      
     exec("PRAGMA journal_mode = WAL;");
 }
 

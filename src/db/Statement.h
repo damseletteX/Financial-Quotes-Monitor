@@ -20,9 +20,9 @@ public:
     Statement& bind(int index, double value);
     Statement& bind(int index, const std::string& value);
 
-    // true  -> a row is available (read it with the column* functions)
-    // false -> finished (INSERT/UPDATE/DELETE done, or no more rows)
-    // throws DbError on failure (including constraint violations)
+    /* true: row is available (read it with the column* functions)
+    false: finished (INSERT/UPDATE/DELETE done, or no more rows)
+    throws DbError on failure (including constraint violations) */
     bool step();
 
     long long columnInt64(int col) const;
@@ -36,4 +36,4 @@ private:
     sqlite3_stmt* stmt_ = nullptr;
 };
 
-}  // namespace qm
+} 
