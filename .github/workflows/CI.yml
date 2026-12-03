@@ -73,28 +73,3 @@ jobs:
         working-directory: ${{ env.BUILD_DIR }}
         run: |
           ctest --output-on-failure --parallel
-docker:
-    name: Build Docker Image
-    needs: [ lint, test ]
-    continue-on-error: true
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./Dockerfile
-          push: false
-          load: true
-          tags: |
-            ${{ env.IMAGE_NAME }}:${{ github.sha }}
-            ${{ env.IMAGE_NAME }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max

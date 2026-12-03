@@ -19,9 +19,9 @@ build\Release\monitor.exe
 
 Файл базы данных `quotes.db` создаётся в той папке, из которой запущена программа.
 
-## Пересборка с нуля
+## Пересборка с нуля: linux/MacOs
 ```
-rmdir /s /q build
+rm -rf build
 cmake -S . -B build
 cmake --build build --config Release
 ```
