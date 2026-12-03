@@ -8,6 +8,6 @@ add_library(sqlite3 STATIC third_party/sql/sqlite3.c)
 target_include_directories(sqlite3 PUBLIC third_party/sqlite)
 
 add_executable(monitor src/main.cpp)
-target_link_libraries(quote_monitor PRIVATE sqlite3)
-target_precompile_headers(quote_monitor PRIVATE
+target_link_libraries(monitor PRIVATE sqlite3)
+target_precompile_headers(monitor PRIVATE
     <string> <vector> <iostream> <sqlite3.h>)
