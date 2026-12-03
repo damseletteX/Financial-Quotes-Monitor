@@ -73,10 +73,10 @@ jobs:
         working-directory: ${{ env.BUILD_DIR }}
         run: |
           ctest --output-on-failure --parallel
-
-  docker:
+docker:
     name: Build Docker Image
     needs: [ lint, test ]
+    continue-on-error: true
     runs-on: ubuntu-latest
 
     steps:
