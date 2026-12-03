@@ -1,3 +1,100 @@
-name: Test
+name: CI
 
-# WIP
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+env:
+  BUILD_DIR: build
+  IMAGE_NAME: my-app
+
+jobs:
+  lint:
+    name: Lint (clang-tidy)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake \
+            ninja-build \
+            clang \
+            clang-tidy
+
+      - name: Configure CMake (with compile commands for clang-tidy)
+        run: |
+          cmake -B ${{ env.BUILD_DIR }} -G Ninja \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DBUILD_TESTING=OFF
+
+      - name: Run clang-tidy
+        run: |
+          # Runs clang-tidy across project sources while ignoring third-party/build dirs
+          files=$(find src include -type f \( -name "*.cpp" -o -name "*.cxx" -o -name "*.cc" -o -name "*.c" \) 2>/dev/null || true)
+          if [ -n "$files" ]; then
+            clang-tidy -p ${{ env.BUILD_DIR }} $files
+          else
+            echo "No source files found in src/ or include/"
+          fi
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake \
+            ninja-build \
+            g++
+
+      - name: Configure CMake with tests
+        run: |
+          cmake -B ${{ env.BUILD_DIR }} -G Ninja \
+            -DBUILD_TESTING=ON
+
+      - name: Build project and tests
+        run: |
+          cmake --build ${{ env.BUILD_DIR }} --parallel
+
+      - name: Run tests
+        working-directory: ${{ env.BUILD_DIR }}
+        run: |
+          ctest --output-on-failure --parallel
+docker:
+    name: Build Docker Image
+    needs: [ lint, test ]
+    continue-on-error: true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

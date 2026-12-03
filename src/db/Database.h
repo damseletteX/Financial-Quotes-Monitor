@@ -6,6 +6,7 @@
 
 namespace qm {
 
+
 class DbError : public std::runtime_error {
 public:
     DbError(const std::string& msg, int code) : std::runtime_error(msg), code_(code) {}
@@ -24,6 +25,7 @@ public:
 
     Database(const Database&) = delete;
     Database& operator=(const Database&) = delete;
+    long long lastInsertId() const;
 
     sqlite3* handle() const noexcept { return db_; }
 
