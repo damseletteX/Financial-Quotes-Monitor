@@ -26,7 +26,8 @@ jobs:
             cmake \
             ninja-build \
             clang \
-            clang-tidy
+            clang-tidy \
+            qt6-base-dev
 
       - name: Configure CMake (with compile commands for clang-tidy)
         run: |

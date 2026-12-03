@@ -1,3 +1,4 @@
+#include <QApplication>
 #include "main_window.hpp"
 
 #include <QAbstractItemView>
