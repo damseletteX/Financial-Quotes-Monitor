@@ -1,7 +1,5 @@
 #pragma once
 
-#include "ui_services.hpp"
-
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QPushButton>
@@ -9,38 +7,47 @@
 #include <QTableWidget>
 #include <QTimer>
 
-class MainWindow final : public QMainWindow {
-    Q_OBJECT
+#include "ui_services.hpp"
 
-public:
-    MainWindow(app::ui::IAuthService& auth_service,
-               app::ui::IPortfolioService& portfolio_service,
-               QWidget* parent = nullptr);
+namespace ui {
 
-private slots:
-    void onLoginClicked();
-    void onRegisterClicked();
-    void onVerifyClicked();
-    void onAddAssetClicked();
-    void onRemoveAssetClicked();
-    void refreshPortfolioTable();
+    class MainWindow final : public QMainWindow {
+        Q_OBJECT
 
-private:
-    void handleAlertOnUiThread(const app::ui::Alert& alert);
-    static QString authResultToMessage(app::ui::AuthResult result);
+    public:
+        MainWindow(IAuthService& authService,
+                   IPortfolioService& portfolioService,
+                   QWidget* parent = nullptr);
+        ~MainWindow() override = default;
 
-    app::ui::IAuthService& auth_;
-    app::ui::IPortfolioService& portfolio_;
+    private slots:
+        void handleLogin();
+        void handleRegister();
+        void handleUpsertAsset();
+        void handleRemoveSelected();
+        void refreshTable();
 
-    QLineEdit* user_edit_{nullptr};
-    QLineEdit* email_edit_{nullptr};
-    QLineEdit* pass_edit_{nullptr};
-    QLineEdit* code_edit_{nullptr};
+    private:
+        void setupUi();
+        void showAlertNotification(const PriceAlert& alert);
 
-    QLineEdit* symbol_edit_{nullptr};
-    QLineEdit* threshold_edit_{nullptr};
-    QTableWidget* table_{nullptr};
+        IAuthService& auth_;
+        IPortfolioService& portfolio_;
 
-    QSystemTrayIcon* tray_{nullptr};
-    QTimer* refresh_timer_{nullptr};
-};
+        QLineEdit* usernameEdit_ = nullptr;
+        QLineEdit* passwordEdit_ = nullptr;
+        QPushButton* loginBtn_ = nullptr;
+        QPushButton* registerBtn_ = nullptr;
+
+        QLineEdit* symbolEdit_ = nullptr;
+        QLineEdit* lowerEdit_ = nullptr;
+        QLineEdit* upperEdit_ = nullptr;
+        QPushButton* saveAssetBtn_ = nullptr;
+        QPushButton* removeAssetBtn_ = nullptr;
+
+        QTableWidget* table_ = nullptr;
+        QTimer* refreshTimer_ = nullptr;
+        QSystemTrayIcon* tray_ = nullptr;
+    };
+
+}  // namespace ui

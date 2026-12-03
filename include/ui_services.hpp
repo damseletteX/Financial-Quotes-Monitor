@@ -6,76 +6,54 @@
 #include <string>
 #include <vector>
 
-namespace app::ui {
+#include "model/Models.h"
+#include "quote.h"
 
-    struct User {
-        std::int64_t id{};
-        std::string username;
-        std::string email;
+namespace ui {
+
+    struct AuthResult {
+        bool ok = false;
+        std::string message;
+        std::optional<long long> userId;
     };
 
-    struct AssetConfig {
-        std::int64_t id{};
+    struct PortfolioRow {
         std::string symbol;
-        double target_price{};
-        bool enabled{true};
+        double lowerBoundary = 0.0;
+        double upperBoundary = 0.0;
+        std::optional<long double> lastPrice;
+        QuoteStatus status = QuoteStatus::OK;
+        std::uint64_t timestampMs = 0;
     };
 
-    struct AssetSnapshot {
-        AssetConfig config;
-        double last_price{};
-        std::int64_t updated_ts{};
-    };
-
-    struct Alert {
+    struct PriceAlert {
         std::string symbol;
-        double price{};
-        double threshold{};
-        std::int64_t ts{};
-    };
-
-    enum class AuthResult {
-        Ok,
-        NeedCode,
-        BadCredentials,
-        UserExists,
-        InvalidInput,
-        Error
+        long double price = 0.0L;
+        double boundary = 0.0;
+        bool isLowerBreach = true;  // true: price <= lower, false: price >= upper
+        std::uint64_t timestampMs = 0;
     };
 
     class IAuthService {
     public:
         virtual ~IAuthService() = default;
 
-        virtual AuthResult registerUser(const std::string& username,
-                                        const std::string& email,
-                                        const std::string& password) = 0;
-
-        virtual AuthResult login(const std::string& username,
-                                 const std::string& password) = 0;
-
-        virtual AuthResult verifyCode(const std::string& username,
-                                      const std::string& code) = 0;
-
+        virtual AuthResult login(const std::string& username, const std::string& password) = 0;
+        virtual AuthResult registerUser(const std::string& username, const std::string& password) = 0;
         virtual void logout() = 0;
-
-        virtual std::optional<User> currentUser() const = 0;
+        virtual std::optional<long long> currentUserId() const = 0;
+        virtual std::optional<std::string> currentUsername() const = 0;
     };
 
     class IPortfolioService {
     public:
         virtual ~IPortfolioService() = default;
 
-        using AlertCallback = std::function<void(const Alert&)>;
-
-        virtual bool addAsset(const std::string& symbol, double target_price) = 0;
-        virtual bool removeAsset(std::int64_t id) = 0;
-        virtual bool setThreshold(std::int64_t id, double price) = 0;
-        virtual bool setAssetEnabled(std::int64_t id, bool enabled) = 0;
-
-        virtual std::vector<AssetSnapshot> snapshot() const = 0;
-
-        virtual void onAlert(AlertCallback callback) = 0;
+        virtual AuthResult upsertAsset(const std::string& symbol, double lowerBoundary, double upperBoundary) = 0;
+        virtual AuthResult removeAsset(const std::string& symbol) = 0;
+        virtual std::vector<PortfolioRow> snapshot() = 0;
+        virtual void applyMarketQuote(const Quote& quote) = 0;
+        virtual void onAlert(std::function<void(const PriceAlert&)> callback) = 0;
     };
 
-}
+}  // namespace ui

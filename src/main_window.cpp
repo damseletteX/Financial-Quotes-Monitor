@@ -1,189 +1,226 @@
 #include "main_window.hpp"
 
-#include <QDoubleValidator>
+#include <QAbstractItemView>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QRegularExpression>
 #include <QRegularExpressionValidator>
-#include <QStyle>
+#include <QStringList>
 #include <QVBoxLayout>
 #include <QWidget>
 
-MainWindow::MainWindow(app::ui::IAuthService& auth_service,
-                       app::ui::IPortfolioService& portfolio_service,
+namespace ui {
+
+MainWindow::MainWindow(IAuthService& authService,
+                       IPortfolioService& portfolioService,
                        QWidget* parent)
-    : QMainWindow(parent)
-    , auth_(auth_service)
-    , portfolio_(portfolio_service) {
-    auto* central = new QWidget(this);
-    auto* root_layout = new QVBoxLayout(central);
+    : QMainWindow(parent),
+      auth_(authService),
+      portfolio_(portfolioService) {
+    setupUi();
 
-    auto* auth_layout = new QHBoxLayout();
-    user_edit_ = new QLineEdit(this);
-    user_edit_->setPlaceholderText("username");
-    email_edit_ = new QLineEdit(this);
-    email_edit_->setPlaceholderText("email");
-    pass_edit_ = new QLineEdit(this);
-    pass_edit_->setPlaceholderText("password");
-    pass_edit_->setEchoMode(QLineEdit::Password);
-    code_edit_ = new QLineEdit(this);
-    code_edit_->setPlaceholderText("2FA code");
-
-    auto* login_btn = new QPushButton("Login", this);
-    auto* reg_btn = new QPushButton("Register", this);
-    auto* verify_btn = new QPushButton("Verify", this);
-
-    auth_layout->addWidget(user_edit_);
-    auth_layout->addWidget(email_edit_);
-    auth_layout->addWidget(pass_edit_);
-    auth_layout->addWidget(login_btn);
-    auth_layout->addWidget(reg_btn);
-    auth_layout->addWidget(code_edit_);
-    auth_layout->addWidget(verify_btn);
-    root_layout->addLayout(auth_layout);
-
-    auto* asset_layout = new QHBoxLayout();
-    symbol_edit_ = new QLineEdit(this);
-    symbol_edit_->setPlaceholderText("BTCUSDT");
-    symbol_edit_->setValidator(
-        new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9]{2,20}"), this));
-
-    threshold_edit_ = new QLineEdit(this);
-    threshold_edit_->setPlaceholderText("Target price");
-    threshold_edit_->setValidator(new QDoubleValidator(0.0, 1e12, 6, this));
-
-    auto* add_btn = new QPushButton("Add Asset", this);
-    auto* remove_btn = new QPushButton("Remove Selected", this);
-
-    asset_layout->addWidget(symbol_edit_);
-    asset_layout->addWidget(threshold_edit_);
-    asset_layout->addWidget(add_btn);
-    asset_layout->addWidget(remove_btn);
-    root_layout->addLayout(asset_layout);
-
-    table_ = new QTableWidget(0, 5, this);
-    table_->setHorizontalHeaderLabels({"ID", "Symbol", "Last Price", "Target", "Enabled"});
-    table_->horizontalHeader()->setStretchLastSection(true);
-    table_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    root_layout->addWidget(table_);
-
-    setCentralWidget(central);
-    resize(820, 480);
-
-    tray_ = new QSystemTrayIcon(style()->standardIcon(QStyle::SP_ComputerIcon), this);
+    tray_ = new QSystemTrayIcon(this);
+    tray_->setIcon(QApplication::windowIcon());
     tray_->show();
 
-    connect(login_btn, &QPushButton::clicked, this, &MainWindow::onLoginClicked);
-    connect(reg_btn, &QPushButton::clicked, this, &MainWindow::onRegisterClicked);
-    connect(verify_btn, &QPushButton::clicked, this, &MainWindow::onVerifyClicked);
-    connect(add_btn, &QPushButton::clicked, this, &MainWindow::onAddAssetClicked);
-    connect(remove_btn, &QPushButton::clicked, this, &MainWindow::onRemoveAssetClicked);
-
-    portfolio_.onAlert([this](const app::ui::Alert& alert) {
+    portfolio_.onAlert([this](const PriceAlert& alert) {
         QMetaObject::invokeMethod(
             this,
-            [this, alert]() { handleAlertOnUiThread(alert); },
+            [this, alert]() { showAlertNotification(alert); },
             Qt::QueuedConnection);
     });
 
-    refresh_timer_ = new QTimer(this);
-    connect(refresh_timer_, &QTimer::timeout, this, &MainWindow::refreshPortfolioTable);
-    refresh_timer_->start(1000);
+    refreshTimer_ = new QTimer(this);
+    refreshTimer_->setInterval(1000);
+    connect(refreshTimer_, &QTimer::timeout, this, &MainWindow::refreshTable);
+    refreshTimer_->start();
+
+    refreshTable();
 }
 
-QString MainWindow::authResultToMessage(app::ui::AuthResult result) {
-    switch (result) {
-    case app::ui::AuthResult::Ok:
-        return "Success.";
-    case app::ui::AuthResult::NeedCode:
-        return "Verification code required. Enter the code and click Verify.";
-    case app::ui::AuthResult::BadCredentials:
-        return "Invalid credentials or verification code.";
-    case app::ui::AuthResult::UserExists:
-        return "A user with this username already exists.";
-    case app::ui::AuthResult::InvalidInput:
-        return "Please check your input fields.";
-    case app::ui::AuthResult::Error:
-    default:
-        return "Authentication service error.";
-    }
+void MainWindow::setupUi() {
+    setWindowTitle("Financial Quotes Monitor");
+    resize(900, 500);
+
+    auto* central = new QWidget(this);
+    auto* rootLayout = new QVBoxLayout(central);
+
+    // 1. Auth bar (matches UserRepository: username + password)
+    auto* authLayout = new QHBoxLayout();
+    usernameEdit_ = new QLineEdit(central);
+    usernameEdit_->setPlaceholderText("username");
+
+    passwordEdit_ = new QLineEdit(central);
+    passwordEdit_->setPlaceholderText("password");
+    passwordEdit_->setEchoMode(QLineEdit::Password);
+
+    loginBtn_ = new QPushButton("Login", central);
+    registerBtn_ = new QPushButton("Register", central);
+
+    authLayout->addWidget(usernameEdit_);
+    authLayout->addWidget(passwordEdit_);
+    authLayout->addWidget(loginBtn_);
+    authLayout->addWidget(registerBtn_);
+    rootLayout->addLayout(authLayout);
+
+    // 2. Asset boundaries bar (matches QuoteRepository: quote_name, lower_boundary < upper_boundary)
+    auto* assetLayout = new QHBoxLayout();
+    symbolEdit_ = new QLineEdit(central);
+    symbolEdit_->setPlaceholderText("BTCUSDT");
+    symbolEdit_->setText("BTCUSDT");
+    symbolEdit_->setValidator(new QRegularExpressionValidator(
+        QRegularExpression("[A-Za-z0-9]{2,20}"), symbolEdit_));
+    connect(symbolEdit_, &QLineEdit::textEdited, this, [this](const QString& text) {
+        const QString upper = text.toUpper();
+        if (upper != text) {
+            const int pos = symbolEdit_->cursorPosition();
+            symbolEdit_->setText(upper);
+            symbolEdit_->setCursorPosition(pos);
+        }
+    });
+
+    lowerEdit_ = new QLineEdit(central);
+    lowerEdit_->setPlaceholderText("Lower boundary");
+
+    upperEdit_ = new QLineEdit(central);
+    upperEdit_->setPlaceholderText("Upper boundary");
+
+    saveAssetBtn_ = new QPushButton("Save Asset", central);
+    removeAssetBtn_ = new QPushButton("Remove Selected", central);
+
+    assetLayout->addWidget(symbolEdit_);
+    assetLayout->addWidget(lowerEdit_);
+    assetLayout->addWidget(upperEdit_);
+    assetLayout->addWidget(saveAssetBtn_);
+    assetLayout->addWidget(removeAssetBtn_);
+    rootLayout->addLayout(assetLayout);
+
+    // 3. Portfolio table
+    table_ = new QTableWidget(0, 5, central);
+    table_->setHorizontalHeaderLabels(
+        QStringList{"Symbol", "Last Price", "Lower", "Upper", "Status"});
+    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table_->setSelectionMode(QAbstractItemView::SingleSelection);
+    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+
+    rootLayout->addWidget(table_);
+    setCentralWidget(central);
+
+    connect(loginBtn_, &QPushButton::clicked, this, &MainWindow::handleLogin);
+    connect(registerBtn_, &QPushButton::clicked, this, &MainWindow::handleRegister);
+    connect(saveAssetBtn_, &QPushButton::clicked, this, &MainWindow::handleUpsertAsset);
+    connect(removeAssetBtn_, &QPushButton::clicked, this, &MainWindow::handleRemoveSelected);
 }
 
-void MainWindow::onLoginClicked() {
-    auto res = auth_.login(
-        user_edit_->text().trimmed().toStdString(),
-        pass_edit_->text().toStdString());
-    QMessageBox::information(this, "Auth", authResultToMessage(res));
-    refreshPortfolioTable();
+void MainWindow::handleLogin() {
+    const auto res = auth_.login(
+        usernameEdit_->text().trimmed().toStdString(),
+        passwordEdit_->text().toStdString());
+    QMessageBox::information(this, "Auth", QString::fromStdString(res.message));
+    refreshTable();
 }
 
-void MainWindow::onRegisterClicked() {
-    auto res = auth_.registerUser(
-        user_edit_->text().trimmed().toStdString(),
-        email_edit_->text().trimmed().toStdString(),
-        pass_edit_->text().toStdString());
-    QMessageBox::information(this, "Registration", authResultToMessage(res));
+void MainWindow::handleRegister() {
+    const auto res = auth_.registerUser(
+        usernameEdit_->text().trimmed().toStdString(),
+        passwordEdit_->text().toStdString());
+    QMessageBox::information(this, "Auth", QString::fromStdString(res.message));
+    refreshTable();
 }
 
-void MainWindow::onVerifyClicked() {
-    auto res = auth_.verifyCode(
-        user_edit_->text().trimmed().toStdString(),
-        code_edit_->text().trimmed().toStdString());
-    QMessageBox::information(this, "2FA", authResultToMessage(res));
-    refreshPortfolioTable();
-}
+void MainWindow::handleUpsertAsset() {
+    bool okLower = false;
+    bool okUpper = false;
+    const double lower = lowerEdit_->text().trimmed().toDouble(&okLower);
+    const double upper = upperEdit_->text().trimmed().toDouble(&okUpper);
 
-void MainWindow::onAddAssetClicked() {
-    QString sym = symbol_edit_->text().trimmed().toUpper();
-    bool ok = false;
-    double target = threshold_edit_->text().replace(',', '.').toDouble(&ok);
-    if (sym.isEmpty() || !ok || target <= 0.0) {
-        QMessageBox::warning(this, "Input", "Enter valid symbol (e.g. BTCUSDT) and positive target.");
+    if (!okLower || !okUpper || lower <= 0.0 || upper <= 0.0 || lower >= upper) {
+        QMessageBox::warning(
+            this,
+            "Input",
+            "Enter valid positive numbers with Lower < Upper.");
         return;
     }
 
-    if (!portfolio_.addAsset(sym.toStdString(), target)) {
-        QMessageBox::warning(this, "Portfolio", "Failed to add asset. Check if you are logged in.");
-        return;
-    }
-    symbol_edit_->clear();
-    threshold_edit_->clear();
-    refreshPortfolioTable();
+    const auto res = portfolio_.upsertAsset(
+        symbolEdit_->text().trimmed().toStdString(),
+        lower,
+        upper);
+    QMessageBox::information(this, "Portfolio", QString::fromStdString(res.message));
+    refreshTable();
 }
 
-void MainWindow::onRemoveAssetClicked() {
-    int row = table_->currentRow();
-    if (row < 0 || !table_->item(row, 0)) {
+void MainWindow::handleRemoveSelected() {
+    const int row = table_->currentRow();
+    if (row < 0) {
+        QMessageBox::warning(this, "Portfolio", "Select a row first.");
         return;
     }
-    bool ok = false;
-    qint64 id = table_->item(row, 0)->text().toLongLong(&ok);
-    if (ok && portfolio_.removeAsset(static_cast<std::int64_t>(id))) {
-        refreshPortfolioTable();
+
+    auto* symItem = table_->item(row, 0);
+    if (!symItem) {
+        return;
     }
+
+    const auto res = portfolio_.removeAsset(symItem->text().toStdString());
+    QMessageBox::information(this, "Portfolio", QString::fromStdString(res.message));
+    refreshTable();
 }
 
-void MainWindow::refreshPortfolioTable() {
-    std::vector<app::ui::AssetSnapshot> rows = portfolio_.snapshot();
+void MainWindow::refreshTable() {
+    const auto rows = portfolio_.snapshot();
     table_->setRowCount(static_cast<int>(rows.size()));
 
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-        const auto& s = rows[static_cast<std::size_t>(i)];
-        table_->setItem(i, 0, new QTableWidgetItem(QString::number(s.config.id)));
-        table_->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(s.config.symbol)));
-        table_->setItem(i, 2, new QTableWidgetItem(QString::number(s.last_price, 'f', 4)));
-        table_->setItem(i, 3, new QTableWidgetItem(QString::number(s.config.target_price, 'f', 4)));
-        table_->setItem(i, 4, new QTableWidgetItem(s.config.enabled ? "Yes" : "No"));
+        const auto& r = rows[static_cast<std::size_t>(i)];
+
+        QString priceText = "-";
+        if (r.lastPrice.has_value()) {
+            priceText = QString::number(static_cast<double>(*r.lastPrice), 'f', 4);
+        }
+
+        QString statusText = "Waiting";
+        if (r.lastPrice.has_value()) {
+            switch (r.status) {
+                case QuoteStatus::OK:
+                    statusText = "OK";
+                    break;
+                case QuoteStatus::NOT_FOUND:
+                    statusText = "Not Found";
+                    break;
+                case QuoteStatus::RATE_LIMIT:
+                    statusText = "Rate Limit";
+                    break;
+                case QuoteStatus::NETWORK_ERROR:
+                    statusText = "Network Error";
+                    break;
+            }
+        }
+
+        table_->setItem(i, 0, new QTableWidgetItem(QString::fromStdString(r.symbol)));
+        table_->setItem(i, 1, new QTableWidgetItem(priceText));
+        table_->setItem(i, 2, new QTableWidgetItem(QString::number(r.lowerBoundary, 'f', 4)));
+        table_->setItem(i, 3, new QTableWidgetItem(QString::number(r.upperBoundary, 'f', 4)));
+        table_->setItem(i, 4, new QTableWidgetItem(statusText));
     }
 }
 
-void MainWindow::handleAlertOnUiThread(const app::ui::Alert& alert) {
-    refreshPortfolioTable();
-    QString msg = QString("%1 reached %2 (threshold: %3)")
-                      .arg(QString::fromStdString(alert.symbol))
-                      .arg(alert.price, 0, 'f', 4)
-                      .arg(alert.threshold, 0, 'f', 4);
-    tray_->showMessage("Price Alert", msg, QSystemTrayIcon::Information, 5000);
+void MainWindow::showAlertNotification(const PriceAlert& alert) {
+    const QString direction = alert.isLowerBreach ? "fell below lower" : "rose above upper";
+    const QString msg = QString("%1 price %2 %3 boundary %4")
+                            .arg(QString::fromStdString(alert.symbol))
+                            .arg(direction)
+                            .arg(QString::number(static_cast<double>(alert.price), 'f', 4))
+                            .arg(QString::number(alert.boundary, 'f', 4));
+
+    if (tray_ && tray_->isSystemTrayAvailable()) {
+        tray_->showMessage("Price Alert", msg, QSystemTrayIcon::Warning, 5000);
+    } else {
+        QMessageBox::warning(this, "Price Alert", msg);
+    }
 }
+
+}  // namespace ui
