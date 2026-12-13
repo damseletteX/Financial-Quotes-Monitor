@@ -1,15 +1,5 @@
 #pragma once
 
-#include <atomic>
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <string>
-#include <thread>
-#include <unordered_map>
-#include <vector>
-
 #include "db/Database.h"
 #include "network_worker.h"
 #include "quote.h"
@@ -18,55 +8,64 @@
 #include "thread_safe_queue.h"
 #include "ui_services.hpp"
 
-namespace ui {
+#include <chrono>
+#include <deque>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
 
-class AppBackend final : public IAuthService, public IPortfolioService {
+namespace qm::ui {
+
+class AppBackend final : public IQuoteBackend {
 public:
-    AppBackend(qm::Database& db,
-               ThreadSafeQueue<Quote>& quoteQueue,
-               NetworkWorker& networkWorker);
+    explicit AppBackend(const std::string& dbPath = "quotes.db",
+                        std::chrono::seconds pollInterval = std::chrono::seconds(5));
     ~AppBackend() override;
 
     AppBackend(const AppBackend&) = delete;
     AppBackend& operator=(const AppBackend&) = delete;
 
-    // IAuthService
-    AuthResult login(const std::string& username, const std::string& password) override;
-    AuthResult registerUser(const std::string& username, const std::string& password) override;
+    std::string currentUsername() const override;
+    bool login(const std::string& username, const std::string& password, std::string& error) override;
+    bool registerUser(const std::string& username, const std::string& password, std::string& error) override;
     void logout() override;
-    std::optional<long long> currentUserId() const override;
-    std::optional<std::string> currentUsername() const override;
 
-    // IPortfolioService
-    AuthResult upsertAsset(const std::string& symbol, double lowerBoundary, double upperBoundary) override;
-    AuthResult removeAsset(const std::string& symbol) override;
-    std::vector<PortfolioRow> snapshot() override;
-    void applyMarketQuote(const Quote& quote) override;
-    void onAlert(std::function<void(const PriceAlert&)> callback) override;
+    AddTickerResult addOrUpdateTicker(const std::string& rawSymbol, double targetPrice) override;
+    bool removeTicker(const std::string& symbol) override;
+    bool toggleTickerActive(const std::string& symbol) override;
 
-    void startConsumer();
-    void stopConsumer();
+    std::vector<AlertRow> rows() const override;
+    std::vector<PricePoint> historyFor(const std::string& symbol) const override;
+    std::vector<AlertLogEntry> alertLogs() const override;
+
+    std::vector<AlertLogEntry> pollUpdates() override;
 
 private:
     static std::string normalizeSymbol(const std::string& raw);
-    static std::string hashPassword(const std::string& plain);
-    void syncNetworkSymbolsLocked();
-    void consumerLoop();
+    static std::string simpleHash(const std::string& password);
+    static std::string formatTimeNow();
+    static std::string formatNumber(double value);
 
-    qm::Database& db_;
-    qm::UserRepository userRepo_;
-    qm::QuoteRepository quoteRepo_;
-    ThreadSafeQueue<Quote>& quoteQueue_;
-    NetworkWorker& networkWorker_;
+    void ensureDemoUser();
+    void loadUserQuotes();
+    void syncWorkerSymbols();
+    std::optional<double> fetchImmediatePrice(const std::string& symbol) const;
+    std::optional<AlertLogEntry> applyQuoteUpdate(const ::Quote& q);
 
-    mutable std::mutex stateMtx_;
-    std::optional<long long> activeUserId_;
-    std::optional<std::string> activeUsername_;
-    std::unordered_map<std::string, Quote> latestQuotes_;
-    std::function<void(const PriceAlert&)> alertCallback_;
+    qm::Database db_;
+    qm::UserRepository users_;
+    qm::QuoteRepository quotes_;
 
-    std::thread consumerThread_;
-    std::atomic<bool> consumerRunning_{false};
+    long long currentUserId_ = 0;
+    std::string currentUsername_;
+
+    std::vector<AlertRow> rows_;
+    std::map<std::string, std::deque<PricePoint>> history_;
+    std::deque<AlertLogEntry> logs_;
+
+    ThreadSafeQueue<::Quote> queue_;
+    std::unique_ptr<NetworkWorker> worker_;
 };
 
-}  // namespace ui
+}  // namespace qm::ui
