@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main, develop, feat/student3-ui ]
   pull_request:
     branches: [ main, develop ]
 
@@ -27,6 +27,7 @@ jobs:
             ninja-build \
             clang \
             clang-tidy \
+            libssl-dev \
             qt6-base-dev
 
       - name: Configure CMake (with compile commands for clang-tidy)
@@ -37,7 +38,6 @@ jobs:
 
       - name: Run clang-tidy
         run: |
-          # Runs clang-tidy across project sources while ignoring third-party/build dirs
           files=$(find src include -type f \( -name "*.cpp" -o -name "*.cxx" -o -name "*.cc" -o -name "*.c" \) 2>/dev/null || true)
           if [ -n "$files" ]; then
             clang-tidy -p ${{ env.BUILD_DIR }} $files
@@ -59,7 +59,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cmake \
             ninja-build \
-            g++
+            g++ \
+            libssl-dev \
+            qt6-base-dev
 
       - name: Configure CMake with tests
         run: |
@@ -74,6 +76,7 @@ jobs:
         working-directory: ${{ env.BUILD_DIR }}
         run: |
           ctest --output-on-failure --parallel
+
   docker:
     name: Build Docker Image
     needs: [ lint, test ]

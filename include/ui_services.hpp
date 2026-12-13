@@ -1,59 +1,57 @@
+cd ~/Desktop/Financial-Quotes-Monitor
+
+cat << 'EOF' > include/ui_services.hpp
 #pragma once
 
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
 
-#include "model/Models.h"
-#include "quote.h"
+namespace qm::ui {
 
-namespace ui {
+    struct AlertRow {
+        std::string symbol;
+        double targetPrice = 0.0;
+        std::optional<double> currentPrice;
+        bool active = true;
+        bool triggered = false;
+    };
 
-    struct AuthResult {
+    struct AlertLogEntry {
+        std::string timeText;
+        std::string symbol;
+        std::string conditionText;
+    };
+
+    struct PricePoint {
+        uint64_t timestampMs = 0;
+        double price = 0.0;
+    };
+
+    struct AddTickerResult {
         bool ok = false;
         std::string message;
-        std::optional<long long> userId;
     };
 
-    struct PortfolioRow {
-        std::string symbol;
-        double lowerBoundary = 0.0;
-        double upperBoundary = 0.0;
-        std::optional<long double> lastPrice;
-        QuoteStatus status = QuoteStatus::OK;
-        std::uint64_t timestampMs = 0;
-    };
-
-    struct PriceAlert {
-        std::string symbol;
-        long double price = 0.0L;
-        double boundary = 0.0;
-        bool isLowerBreach = true;  // true: price <= lower, false: price >= upper
-        std::uint64_t timestampMs = 0;
-    };
-
-    class IAuthService {
+    class IQuoteBackend {
     public:
-        virtual ~IAuthService() = default;
+        virtual ~IQuoteBackend() = default;
 
-        virtual AuthResult login(const std::string& username, const std::string& password) = 0;
-        virtual AuthResult registerUser(const std::string& username, const std::string& password) = 0;
+        virtual std::string currentUsername() const = 0;
+        virtual bool login(const std::string& username, const std::string& password, std::string& error) = 0;
+        virtual bool registerUser(const std::string& username, const std::string& password, std::string& error) = 0;
         virtual void logout() = 0;
-        virtual std::optional<long long> currentUserId() const = 0;
-        virtual std::optional<std::string> currentUsername() const = 0;
+
+        virtual AddTickerResult addOrUpdateTicker(const std::string& rawSymbol, double targetPrice) = 0;
+        virtual bool removeTicker(const std::string& symbol) = 0;
+        virtual bool toggleTickerActive(const std::string& symbol) = 0;
+
+        virtual std::vector<AlertRow> rows() const = 0;
+        virtual std::vector<PricePoint> historyFor(const std::string& symbol) const = 0;
+        virtual std::vector<AlertLogEntry> alertLogs() const = 0;
+
+        virtual std::vector<AlertLogEntry> pollUpdates() = 0;
     };
 
-    class IPortfolioService {
-    public:
-        virtual ~IPortfolioService() = default;
-
-        virtual AuthResult upsertAsset(const std::string& symbol, double lowerBoundary, double upperBoundary) = 0;
-        virtual AuthResult removeAsset(const std::string& symbol) = 0;
-        virtual std::vector<PortfolioRow> snapshot() = 0;
-        virtual void applyMarketQuote(const Quote& quote) = 0;
-        virtual void onAlert(std::function<void(const PriceAlert&)> callback) = 0;
-    };
-
-}  // namespace ui
+}  // namespace qm::ui
