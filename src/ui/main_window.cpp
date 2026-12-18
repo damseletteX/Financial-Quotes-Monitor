@@ -2,14 +2,22 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QColor>
 #include <QDateTime>
 #include <QDialog>
+#include <QFont>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLabel>
+#include <QLinearGradient>
+#include <QListWidget>
+#include <QListWidgetItem>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QPushButton>
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
 #include <algorithm>

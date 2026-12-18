@@ -1,53 +1,88 @@
 #pragma once
 
+#include <QFrame>
+#include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMainWindow>
 #include <QPushButton>
-#include <QSystemTrayIcon>
 #include <QTableWidget>
 #include <QTimer>
+#include <QWidget>
+#include <optional>
+#include <string>
+#include <vector>
 
-#include "ui_services.hpp"
+#include "app_backend.hpp"
 
-namespace ui {
+namespace qm::ui {
 
-    class MainWindow final : public QMainWindow {
-        Q_OBJECT
+class PriceChartWidget final : public QWidget {
+    Q_OBJECT
 
-    public:
-        MainWindow(IAuthService& authService,
-                   IPortfolioService& portfolioService,
-                   QWidget* parent = nullptr);
-        ~MainWindow() override = default;
+public:
+    explicit PriceChartWidget(QWidget* parent = nullptr);
 
-    private slots:
-        void handleLogin();
-        void handleRegister();
-        void handleUpsertAsset();
-        void handleRemoveSelected();
-        void refreshTable();
+    void setSeries(const std::string& symbol,
+                   const std::vector<PricePoint>& points,
+                   std::optional<double> targetPrice);
 
-    private:
-        void setupUi();
-        void showAlertNotification(const PriceAlert& alert);
+protected:
+    void paintEvent(QPaintEvent* event) override;
 
-        IAuthService& auth_;
-        IPortfolioService& portfolio_;
+private:
+    std::string symbol_;
+    std::vector<PricePoint> points_;
+    std::optional<double> targetPrice_;
+};
 
-        QLineEdit* usernameEdit_ = nullptr;
-        QLineEdit* passwordEdit_ = nullptr;
-        QPushButton* loginBtn_ = nullptr;
-        QPushButton* registerBtn_ = nullptr;
+class MainWindow final : public QMainWindow {
+    Q_OBJECT
 
-        QLineEdit* symbolEdit_ = nullptr;
-        QLineEdit* lowerEdit_ = nullptr;
-        QLineEdit* upperEdit_ = nullptr;
-        QPushButton* saveAssetBtn_ = nullptr;
-        QPushButton* removeAssetBtn_ = nullptr;
+public:
+    explicit MainWindow(IQuoteBackend& backend, QWidget* parent = nullptr);
+    ~MainWindow() override = default;
 
-        QTableWidget* table_ = nullptr;
-        QTimer* refreshTimer_ = nullptr;
-        QSystemTrayIcon* tray_ = nullptr;
-    };
+private slots:
+    void onAddClicked();
+    void onDeleteClicked();
+    void onLogoutClicked();
+    void onTableSelectionChanged();
+    void onTableCellDoubleClicked(int row, int column);
+    void onPollTimer();
 
-}  // namespace ui
+private:
+    void setupUi();
+    void applyDarkTheme();
+    void refreshAll();
+    void refreshTable(const std::vector<AlertRow>& rows);
+    void refreshChart(const std::vector<AlertRow>& rows);
+    void refreshLogs();
+    void showToast(const AlertLogEntry& entry);
+
+    IQuoteBackend& backend_;
+    std::string selectedSymbol_;
+
+    QLabel* userLabel_ = nullptr;
+    QPushButton* logoutBtn_ = nullptr;
+
+    QLineEdit* tickerInput_ = nullptr;
+    QLineEdit* targetInput_ = nullptr;
+    QPushButton* addBtn_ = nullptr;
+    QLabel* statusLabel_ = nullptr;
+    QPushButton* deleteBtn_ = nullptr;
+
+    QTableWidget* table_ = nullptr;
+    QLabel* chartSymbolLabel_ = nullptr;
+    PriceChartWidget* chartWidget_ = nullptr;
+
+    QListWidget* logList_ = nullptr;
+    QFrame* toastFrame_ = nullptr;
+    QLabel* toastTitleLabel_ = nullptr;
+    QLabel* toastBodyLabel_ = nullptr;
+
+    QTimer* pollTimer_ = nullptr;
+    QTimer* toastTimer_ = nullptr;
+};
+
+}  // namespace qm::ui

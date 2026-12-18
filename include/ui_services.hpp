@@ -1,6 +1,4 @@
-cd ~/Desktop/Financial-Quotes-Monitor
 
-cat << 'EOF' > include/ui_services.hpp
 #pragma once
 
 #include <cstdint>
