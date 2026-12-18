@@ -18,6 +18,7 @@ if(Qt6_FOUND)
 
     target_link_libraries(qm_ui PUBLIC
             qm_core
+            qm_net
             Qt6::Widgets
             cpr::cpr
             nlohmann_json::nlohmann_json

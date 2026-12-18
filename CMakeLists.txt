@@ -52,17 +52,24 @@ target_include_directories(qm_core PUBLIC src include)
 target_link_libraries(qm_core PUBLIC ${QM_SQLITE_TARGET})
 
 #demo / entry point
-add_executable(monitor
-    src/main.cpp
+add_library(qm_net STATIC
     src/network_worker.cpp
-    include/thread_safe_queue.h
     include/network_worker.h
+    include/thread_safe_queue.h
 )
-target_include_directories(monitor PRIVATE include src)
-target_link_libraries(monitor PRIVATE
+target_include_directories(qm_net PUBLIC include src)
+target_link_libraries(qm_net PUBLIC
     qm_core
     cpr::cpr
     nlohmann_json::nlohmann_json
+)
+
+add_executable(monitor
+    src/main.cpp
+)
+target_include_directories(monitor PRIVATE include src)
+target_link_libraries(monitor PRIVATE
+    qm_net
 )
 
 # Put a CMakeLists.txt into src/api or src/ui and it is picked up automatically
